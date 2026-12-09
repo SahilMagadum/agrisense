@@ -1,0 +1,105 @@
+# AgriSense — validation, masking and protocol rules (CONTRACT ARTIFACT, frozen)
+# Names and enum values here MUST match docs/API_CONTRACT.md and backend/app/schemas.py.
+
+version: 1
+
+numeric:
+  allow_inf_nan: false        # NaN/Infinity are invalid JSON; reject with 422 INVALID_FIELD
+  normalize_empty_string_to_null: true  # POST /api/validate value: "" -> null
+  finite_float_in_predict: true         # POST /api/predict requires FiniteFloat | null
+
+# Canonical issue enum for /api/validate flags[].issue (ValidationIssue in schemas.py)
+validate_issues:
+  - out_of_range
+  - non_numeric
+  - stale
+  - unreliable
+  - missing
+  - unknown_field
+# rule is always "<config_file>:<key>", e.g. "features.yaml:N.max".
+# /api/validate returns valid: bool alongside flags[].
+
+statuses:
+  - provided
+  - missing
+  - unreliable
+
+stale_threshold_minutes: 1440 # single global value exposed by GET /api/schema
+treat_unreliable_as_missing_default: true
+
+missing_levels: [0, 10, 20, 40, 60, 80] # nominal percent
+
+# Names exactly as in MissingMechanism enum and /api/schema.missing_mechanisms
+missing_mechanisms:
+  - mcar                 # MCAR cell-level dropout on val/test
+  - whole_feature_dropout  # column-level sensor failure across the eval split
+
+# For whole_feature_dropout: drop k columns for the WHOLE eval split,
+# k = ceil(pct/100 * d), d = 7. No cap at d - min_features.
+feature_dropout_k:
+  0: 0
+  10: 1
+  20: 2
+  40: 3
+  60: 5
+  80: 6
+# effective_missing_pct stored per result row:
+#   whole_feature_dropout -> k / d * 100
+#   mcar -> realized fraction of masked model-feature cells among val/test rows
+effective_missing_pct:
+  whole_feature_dropout: "k / n_model_features * 100"
+  mcar: "masked_model_feature_cells / (n_rows * n_model_features) * 100"
+
+mask_manifest:
+  key: [mechanism, missing_pct, repeat, seed]
+  shared_by_all_algorithms: true   # identical conditions for A1/A2/A3/A4
+  applies_to: [val, test]          # train is never masked
+
+split:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+  stratified: true
+  seed: 42
+
+abstention:
+  min_features: 3                  # counts used_by_model features only
+  entropy_normalization: "log(n_classes)"  # entropy = -sum(p log p) / log(22), in [0,1]
+  abstention_rule: "abstain if observed_count < min_features or max_prob < tau or normalized_entropy > eps"
+  abstain_reasons:
+    - insufficient_observed_features
+    - low_confidence
+    - high_entropy
+    - all_features_missing
+  target_selective_accuracy: 0.90
+  min_coverage: 0.20               # prevents vacuous 100% selective accuracy at ~0 coverage
+  calibration_set: "validation (clean + masked val)"
+  calibration_search: "grid over (tau, eps): selective_accuracy >= target AND coverage >= min_coverage; maximize coverage, then minimize eps"
+  all_missing_A4: "class prior + forced abstain (abstain_reason='all_features_missing')"
+  # When abstained == true the response always sets reliability_level = "insufficient".
+
+experiments:
+  n_repeats_default: 3
+  n_repeats_min: 1
+  n_repeats_max: 10
+  # API strategy names (schemas.py AlgorithmName); A1..A4 are their doc labels.
+  algorithms: [mean, median, knn, available_only]
+  strategy_labels: {A1: mean, A2: median, A3: knn, A4: available_only}
+
+image_upload:
+  max_upload_bytes: 5242880   # 5 MB — Prompt 2 C2; supersedes the Prompt 1 10 MB value
+  allowed_content_types: ["image/jpeg", "image/png", "image/webp"]
+  magic_byte_check: true
+  max_dimension_px: 2048
+
+error_codes:
+  - INVALID_FIELD
+  - OUT_OF_RANGE
+  - VALIDATION_ERROR
+  - NOT_FOUND
+  - EXPERIMENT_NOT_FOUND
+  - FILE_TOO_LARGE
+  - UNSUPPORTED_MEDIA
+  - DATASET_MISSING
+  - MODEL_NOT_READY
+  - INTERNAL_ERROR

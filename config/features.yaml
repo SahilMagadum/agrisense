@@ -1,0 +1,93 @@
+# AgriSense — canonical feature registry (CONTRACT ARTIFACT, frozen at PROMPT 1)
+# Single source of truth for feature names, order, ranges and model usage.
+# `model_bit` defines the A4 available-only bitmask: bit i = 1 << i.
+# Only features with used_by_model: true are counted by the tabular model, observed_ratio,
+# min_features, imputation RMSE and uncertainty. Staleness uses ONE global threshold:
+# validation_rules.yaml:stale_threshold_minutes (exposed by GET /api/schema). There are no
+# per-feature age overrides — the frozen contract exposes a single value.
+
+version: 1
+schema_version: "1.0"
+
+features:
+  - name: N
+    label: Nitrogen
+    unit: "kg/ha"
+    min: 0
+    max: 140
+    used_by_model: true
+    optional: true          # key may be omitted from the request
+    model_bit: 0
+
+  - name: P
+    label: Phosphorus
+    unit: "kg/ha"
+    min: 5
+    max: 145
+    used_by_model: true
+    optional: true
+    model_bit: 1
+
+  - name: K
+    label: Potassium
+    unit: "kg/ha"
+    min: 5
+    max: 205
+    used_by_model: true
+    optional: true
+    model_bit: 2
+
+  - name: temperature
+    label: Temperature
+    unit: "degC"
+    min: 8
+    max: 44
+    used_by_model: true
+    optional: true
+    model_bit: 3
+
+  - name: humidity
+    label: Humidity
+    unit: "%"
+    min: 10
+    max: 100
+    used_by_model: true
+    optional: true
+    model_bit: 4
+
+  - name: ph
+    label: Soil pH
+    unit: "pH"
+    min: 3.5
+    max: 9.5
+    used_by_model: true
+    optional: true
+    model_bit: 5
+
+  - name: rainfall
+    label: Rainfall
+    unit: "mm"
+    min: 20
+    max: 300
+    used_by_model: true
+    optional: true
+    model_bit: 6
+
+  - name: soil_moisture
+    label: Soil moisture (display only)
+    unit: "%"
+    min: 0
+    max: 100
+    used_by_model: false
+    optional: true
+    model_bit: null
+    note: >-
+      Validated for range/staleness and echoed in fields_report with
+      method="not_used_by_model"; NEVER included in observed_count, observed_ratio,
+      min_features, imputation, A4 bitmasks, entropy or prediction.
+
+model_features: [N, P, K, temperature, humidity, ph, rainfall] # d = 7, order = bit order
+all_features:  [N, P, K, temperature, humidity, ph, rainfall, soil_moisture]
+n_model_features: 7
+n_classes: 22
+subset_count: 127 # 2^7 - 1

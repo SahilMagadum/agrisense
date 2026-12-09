@@ -1,0 +1,105 @@
+# AgriSense — model, calibration and uncertainty configuration (CONTRACT ARTIFACT, frozen)
+# Every threshold here is exposed through GET /api/schema so the UI never hardcodes it.
+
+version: 1
+
+tabular:
+  random_forest:
+    library: sklearn.ensemble.RandomForestClassifier
+    n_estimators: 100
+    criterion: gini
+    max_depth: 16
+    min_samples_split: 2
+    min_samples_leaf: 2
+    max_features: sqrt
+    n_jobs: 1                        # shared across A1-A4; avoids 127-way parallel memory blowup
+    random_state_from: seed
+    shared_hyperparameters_across_A1_A2_A3_A4: true
+  imputers:
+    A1_mean:   {library: sklearn.impute.SimpleImputer, strategy: mean}
+    A2_median: {library: sklearn.impute.SimpleImputer, strategy: median}
+    A3_knn:    {library: sklearn.impute.KNNImputer, n_neighbors: 5, weights: distance, metric: nan_euclidean}
+    A4_subset:
+      count: 127                     # 2^7 - 1, keyed by bitmask over model_features
+      lazy_cache: true
+      artifact: "data/artifacts/a4_subset_{experiment_id}_{mask}.joblib"
+      cache_key: [seed, train_split_hash, mask, hyperparameters_hash]
+      fit_once_per_experiment: true  # reused across all missing levels and repeats
+      all_missing: "class prior + forced abstain"
+  feature_selection:
+    rf_importance: true
+    permutation_importance: {n_repeats: 10, scoring: f1_macro}
+    mutual_information: true
+  clustering:
+    algorithm: sklearn.cluster.KMeans
+    k_range: [2, 10]
+    selection: max_silhouette
+    report_only_if_silhouette_meaningful: true
+    silhouette_threshold: 0.25       # /api/analytics/clusters meaningful=false below this
+
+uncertainty:
+  signals: [max_prob, normalized_entropy, margin, observed_ratio, observed_count, estimated_count]
+  entropy_normalization: "log(n_classes)"   # entropy = -sum(p log p) / log(22), in [0,1]
+  n_classes: 22
+  abstain_if:
+    - "observed_count < min_features"
+    - "max_prob < tau"
+    - "normalized_entropy > eps"
+  abstain_reasons:
+    insufficient_observed_features: "observed_count < min_features"
+    low_confidence: "max_prob < tau"
+    high_entropy: "normalized_entropy > eps"
+    all_features_missing: "A4 subset bitmask == 0"
+  calibration:
+    tau: null                        # filled by calibration on validation, persisted in artifacts
+    eps: null
+    method: grid_search_on_validation
+    target_selective_accuracy: 0.90
+    min_coverage: 0.20
+    calibration_set_size: null       # persisted at fit time
+    persisted_in: [artifacts, model_registry.meta_json]
+    fallback: "if infeasible: maximize selective_accuracy subject to coverage >= min_coverage; tie-break coverage desc then eps asc; persist calibration_warning"
+  auto_strategy_rule: "knn if observed_ratio >= 0.5 else available_only (Prompt 2); median fallback if subset model missing"
+  # Frozen /api/schema.reliability_bands: keys high|medium|low only.
+  # A row that is abstained ALWAYS reports reliability_level="insufficient" regardless of bands.
+  reliability_bands:
+    high:   {min_prob: 0.85, max_entropy: 0.25, min_observed_ratio: 0.7}
+    medium: {min_prob: 0.55, max_entropy: 0.55, min_observed_ratio: 0.4}
+    low:    {min_prob: 0.0,  max_entropy: 1.0,  min_observed_ratio: 0.0}
+
+vision:
+  primary:
+    hf_id: neghani/plantvillage-mobilenetv2
+    revision: d33601185b32cf05b3942661b8d84ffb86dc48ec # exact HF commit, verified via Hub API
+    model_version: main
+    license: apache-2.0
+    dataset: "abdallahalidev/plantvillage-dataset (PlantVillage, 38 classes)"
+    n_classes: 38
+    input_size_px: 224
+    upstream_threshold: 0.50             # bundled threshold.json (upstream_reported)
+    ood_entropy_threshold: 0.75          # Prompt 2 C4; normalized entropy upper bound for OOD guard
+    artifact_size_mb: 9.26
+  fallback:
+    hf_id: linkanjarad/mobilenet_v2_1.0_224-plant-disease-identification
+    revision: c1861579a670fb6232258805b801cd4137cb176 # exact HF commit, verified via Hub API
+    license: other
+    n_classes: 38
+    input_size_px: 224
+    artifact_size_mb: 9.34
+  alternative_noted:
+    hf_id: kimcomehome/plantvillage-vit-leaf-disease
+    revision: 6e1619e770d0c1219054dc0a13b383c81b56114d
+    license: cc-by-sa-3.0
+    note: "Larger ViT-B/16; documented as an alternative, not the CPU default."
+  preprocessing:
+    resize: 224
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+  supported: "derived dynamically from the runtime id2label — never hardcoded"
+  ood_flag: "heuristic: confidence < ood_confidence_threshold (0.50) OR normalized entropy > ood_entropy_threshold (0.75) OR label outside id2label; NOT calibrated OOD"
+  ood_response: "supported=false, ood_flag=true, crop/condition/label=null, confidence=null, top_k=[] plus a plain-language warning"
+
+artifacts:
+  root: data/artifacts
+  format: joblib
+  versioned_by: [seed, dataset_version, hyperparameters_hash, config_hash]

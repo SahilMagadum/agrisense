@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --soft: #f5f7f5;
+  --border: #e5eae5;
+  --brand: #245c40;
+  --brand-dark: #1e4a34;
+  --brand-soft: #dcefe2;
+  --text: #202820;
+  --muted: #737b73;
+  --amber: #9a6b18;
+  --amber-soft: #faf3e3;
+  --red: #a33a3a;
+  --red-soft: #fbeded;
+}
+
+@layer base {
+  html {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.01em;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer utilities {
+  .panel {
+    @apply rounded-lg border bg-white;
+    border-color: var(--border);
+    box-shadow: 0 1px 2px rgba(32, 40, 32, 0.04);
+  }
+
+  .panel-pad {
+    @apply p-5 sm:p-6;
+  }
+
+  .page-shell {
+    @apply mx-auto w-full max-w-[1280px] px-6 py-8;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em];
+    color: var(--muted);
+  }
+
+  .subtle {
+    @apply text-[13px] leading-relaxed;
+    color: var(--muted);
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    background-color: var(--brand);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--brand-dark);
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-md border bg-white px-4 py-2 text-sm font-medium transition-colors;
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .btn-secondary:hover {
+    background-color: var(--soft);
+  }
+
+  .field-input {
+    @apply rounded-md border bg-white px-3 py-2 text-sm placeholder:text-[#9AA29A];
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium;
+    border-color: var(--border);
+    background-color: var(--soft);
+    color: var(--muted);
+  }
+
+  .callout {
+    @apply rounded-md border px-4 py-3 text-[13px] leading-relaxed;
+    border-color: var(--border);
+    background-color: var(--soft);
+    color: var(--text);
+  }
+
+  .stat-card {
+    @apply rounded-lg border bg-white p-4;
+    border-color: var(--border);
+  }
+
+  .divider {
+    @apply border-t;
+    border-color: var(--border);
+  }
+}
